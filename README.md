@@ -5,7 +5,7 @@ Django backend shared by small manufacturing apps. Each app lives in `apps/<name
 | App | Frontend | API prefix |
 |---|---|---|
 | `accounts` (shared) | sign-in for every app | `/api/accounts/` |
-| `executive_mfg_dashboard` | `D:\Project\emd-portal` (EMD Portal) | `/api/executive_mfg_dashboard/` |
+| `executive_mfg_dashboard` | `D:\Project\emd-portal` (EMD Portal) | `/api/emd/` |
 
 ## Sign-in and access
 - `POST /api/accounts/login` `{username, password}` → `{token, member}`; then send `Authorization: Token <token>`. `GET /api/accounts/me`, `POST /api/accounts/logout`.

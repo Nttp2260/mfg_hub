@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import AppRole, Member, ProductionArea, RoleLevel
 
 MEDIA = tempfile.mkdtemp()
-URL = "/api/executive_mfg_dashboard/uploads"
+URL = "/api/emd/uploads"
 
 
 @override_settings(MEDIA_ROOT=MEDIA)
