@@ -4,15 +4,15 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from apps.accounts.models import AppRole, Member, ProductionArea, RoleLevel
-from apps.rolling.models import Upload
+from apps.executive_mfg_dashboard.models import Upload
 
-BASE = "/api/accounts/apps/rolling"
+BASE = "/api/accounts/apps/executive_mfg_dashboard"
 
 
 class AppSettingsTests(TestCase):
     def setUp(self):
         self.admin = Member.objects.create_user("boss", "B1")
-        AppRole.objects.create(member=self.admin, app="rolling", role_level=RoleLevel.ADMINISTRATOR)
+        AppRole.objects.create(member=self.admin, app="executive_mfg_dashboard", role_level=RoleLevel.ADMINISTRATOR)
         self.c = self.client_for(self.admin)
 
     def client_for(self, m):
@@ -22,13 +22,13 @@ class AppSettingsTests(TestCase):
 
     def test_only_app_admin(self):
         mgr = Member.objects.create_user("mgr", "M1")
-        AppRole.objects.create(member=mgr, app="rolling", role_level=RoleLevel.MANAGER, all_areas=True)
+        AppRole.objects.create(member=mgr, app="executive_mfg_dashboard", role_level=RoleLevel.MANAGER, all_areas=True)
         self.assertEqual(self.client_for(mgr).get(f"{BASE}/areas").status_code, 403)
 
     def test_area_crud_is_per_app(self):
         res = self.c.post(f"{BASE}/areas", {"name": "CNBU4", "description": "Line 4"}, format="json")
         self.assertEqual(res.status_code, 201, res.content)
-        self.assertEqual(ProductionArea.objects.get().app, "rolling")
+        self.assertEqual(ProductionArea.objects.get().app, "executive_mfg_dashboard")
         self.assertEqual(self.c.post(f"{BASE}/areas", {"name": "CNBU4"}, format="json").status_code, 400)
         self.assertEqual(self.c.post(f"{BASE}/areas", {"name": "bad/name"}, format="json").status_code, 400)
         area_id = res.json()["id"]
@@ -38,7 +38,7 @@ class AppSettingsTests(TestCase):
 
     @override_settings(MEDIA_ROOT="media-test-tmp")
     def test_area_with_uploads_cannot_be_deleted(self):
-        area = ProductionArea.objects.create(app="rolling", name="CNBU4")
+        area = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU4")
         u = Upload(area=area, file_name="x.xlsx", month="2026-12", tables={})
         u.file.save("x.xlsx", ContentFile(b"x"), save=False)
         u.save()

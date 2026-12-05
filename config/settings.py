@@ -50,7 +50,7 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'apps.accounts',
     'apps.core',
-    'apps.rolling',
+    'apps.executive_mfg_dashboard',
 ]
 
 MIDDLEWARE = [
@@ -161,7 +161,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 AUTH_USER_MODEL = 'accounts.Member'
 
 # Apps a member can be given a role in (AppRole.app). Add new apps here.
-HUB_APPS = ['rolling']
+HUB_APPS = ['executive_mfg_dashboard']
 
 # Active Directory (same AD as PMS-PLUS-BE). Leave AD_SERVER empty to allow local accounts only.
 AD_SERVER = os.environ.get('AD_SERVER', '')

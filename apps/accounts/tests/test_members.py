@@ -4,20 +4,20 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import AppRole, Member, ProductionArea, RoleLevel
 
-BASE = "/api/accounts/apps/rolling"
+BASE = "/api/accounts/apps/executive_mfg_dashboard"
 
 
 class MemberManagementTests(TestCase):
     def setUp(self):
-        self.a = ProductionArea.objects.create(app="rolling", name="CNBU4")
-        self.b = ProductionArea.objects.create(app="rolling", name="CNBU5")
+        self.a = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU4")
+        self.b = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU5")
         self.n = 0
 
     def member(self, level=None, areas=(), all_areas=False):
         self.n += 1
         m = Member.objects.create_user(f"user{self.n}", f"E{self.n}", name=f"User {self.n}")
         if level:
-            AppRole.objects.create(member=m, app="rolling", role_level=level, all_areas=all_areas).areas.set(areas)
+            AppRole.objects.create(member=m, app="executive_mfg_dashboard", role_level=level, all_areas=all_areas).areas.set(areas)
         return m
 
     def client_for(self, m):

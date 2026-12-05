@@ -3,7 +3,7 @@
     from apps.core.permissions import HasAppRole
     from apps.accounts.models import RoleLevel
 
-    @permission_classes([HasAppRole("rolling", read=RoleLevel.USER, write=RoleLevel.STAFF)])
+    @permission_classes([HasAppRole("executive_mfg_dashboard", read=RoleLevel.USER, write=RoleLevel.STAFF)])
 
 A member's access to an app comes from their AppRole row for that app (none = no access).
 Django superusers count as Administrator in every app, with all areas.

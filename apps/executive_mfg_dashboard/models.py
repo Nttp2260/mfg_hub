@@ -4,15 +4,15 @@ from django.db import models
 
 
 def upload_path(instance, filename):
-    return f"rolling/uploads/{instance.area.name}/{instance.month}/{instance.id}_{filename}"
+    return f"executive_mfg_dashboard/uploads/{instance.area.name}/{instance.month}/{instance.id}_{filename}"
 
 
 class Upload(models.Model):
-    """One uploaded Rolling Estimation workbook of one production area. Uploads are never overwritten.
+    """One uploaded Rolling Estimation workbook (EMD Portal) of one production area. Uploads are never overwritten.
     Each area has its own months, pins and default files."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    area = models.ForeignKey("accounts.ProductionArea", on_delete=models.PROTECT, related_name="rolling_uploads")
+    area = models.ForeignKey("accounts.ProductionArea", on_delete=models.PROTECT, related_name="uploads")
     file = models.FileField(upload_to=upload_path)
     file_name = models.CharField(max_length=255)
     size = models.PositiveBigIntegerField(default=0)

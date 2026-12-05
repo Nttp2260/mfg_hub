@@ -2,9 +2,9 @@
 # Before: pip install -r requirements.txt, manage.py check / migrate / collectstatic --noinput, and a production .env.
 $svc    = "THB-MFG-Hub-BE"
 $python = "D:\Backend\.django-env\Scripts\python.exe"
-$app    = "D:\Backend\mfg-hub-be"                 # folder containing manage.py
+$app    = "D:\Backend\mfg-hub-be"
 $log    = "D:\THBPOWARROOM\logs\mfg-hub-be"
-$port   = 20100                                   # must match both rules in rolling-tracker public/web.config
+$port   = 20100                                   # must match both rules in emd-portal public/web.config
 
 New-Item -ItemType Directory -Force -Path $log | Out-Null
 nssm install $svc $python

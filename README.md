@@ -5,15 +5,15 @@ Django backend shared by small manufacturing apps. Each app lives in `apps/<name
 | App | Frontend | API prefix |
 |---|---|---|
 | `accounts` (shared) | sign-in for every app | `/api/accounts/` |
-| `rolling` | `D:\Project\rolling-tracker` | `/api/rolling/` |
+| `executive_mfg_dashboard` | `D:\Project\emd-portal` (EMD Portal) | `/api/executive_mfg_dashboard/` |
 
 ## Sign-in and access
 - `POST /api/accounts/login` `{username, password}` → `{token, member}`; then send `Authorization: Token <token>`. `GET /api/accounts/me`, `POST /api/accounts/logout`.
 - Login goes to Active Directory (same AD as PMS-PLUS-BE; set `AD_*` in `.env`). An AD user is created on first login with **no access**. Superusers and members marked *local password* sign in with their own password instead.
 - Access is **per app**: give a member an *App role* (app, role, production areas) in `/admin/` → Members. No row = no access to that app. Roles: User 1, Staff 2, Supervisor 3, Manager 4, Administrator 99. Superusers are Administrator everywhere.
 - In an app's views: `permission_classes = [HasAppRole("<app>", read=RoleLevel.USER, write=RoleLevel.STAFF)]` (`apps/core/permissions.py`); `area_ids(user, "<app>")` gives the areas a member may see.
-- **Production areas belong to one app** (`ProductionArea.app`); each app keeps its own list. An app's Administrators manage its areas, members and local accounts from the app itself (rolling: Settings page; API in `apps/accounts/members.py` and `app_settings.py`).
-- **rolling** is split by production area: every upload has an area, members only see uploads of their areas (others answer 404), and pins are per area and month.
+- **Production areas belong to one app** (`ProductionArea.app`); each app keeps its own list. An app's Administrators manage its areas, members and local accounts from the app itself (EMD Portal: Settings page; API in `apps/accounts/members.py` and `app_settings.py`).
+- **executive_mfg_dashboard** (EMD Portal) is split by production area: every upload has an area, members only see uploads of their areas (others answer 404), and pins are per area and month.
 
 ## Run (development)
 Uses the shared environment `D:\Project\.django-env` (`pip install -r requirements.txt` there).
@@ -21,26 +21,26 @@ Uses the shared environment `D:\Project\.django-env` (`pip install -r requiremen
 D:\Project\.django-env\Scripts\activate
 python manage.py migrate
 python manage.py createsuperuser   # for /admin/ (fields: username, emp_id, password)
-python manage.py runserver 8000    # then the frontend: npm run dev -> http://localhost:5173/rolling/
+python manage.py runserver 8000    # then the frontend: npm run dev -> http://localhost:5173/emd_portal/
 python manage.py test
 ```
 Copy `.env.example` to `.env` and fill in the AD values. Frontends reach the API through their Vite dev proxy
-(`/rolling/api` → `127.0.0.1:8000/api`, with `X-Forwarded-Prefix`), exactly like IIS, so there is no CORS.
-Admin locally: http://localhost:5173/rolling/admin/ (or http://127.0.0.1:8000/admin/ directly).
+(`/emd_portal/api` → `127.0.0.1:8000/api`, with `X-Forwarded-Prefix`), exactly like IIS, so there is no CORS.
+Admin locally: http://localhost:5173/emd_portal/admin/ (or http://127.0.0.1:8000/admin/ directly).
 
 ## Deploy (THBPOWARROOM IIS Setup & Deployment Guide)
 | App | Path | Backend | Internal port | NSSM service | Cookies |
 |---|---|---|---|---|---|
-| Rolling Tracker | `/rolling/` | mfg_hub (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
+| EMD Portal (Executive Manufacturing Dashboard) | `/emd_portal/` | mfg_hub (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
 
-- Folders: `D:\Backend\mfg-hub-be` (this repo), `D:\Backend\.django-env`, `D:\Frontend\Rolling Tracker` (frontend `dist/`).
+- Folders: `D:\Backend\mfg-hub-be` (this repo), `D:\Backend\.django-env`, `D:\Frontend\EMD Portal` (frontend `dist/`).
 - Prefix: **option A** (`config/middleware_prefix.py`, from `X-Forwarded-Prefix`), not `FORCE_SCRIPT_NAME`, because several frontends with different prefixes share this backend.
 - `.env` on the server: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS=thbpowarroom.deltaww.com,thbpowarroom,localhost,127.0.0.1`, `CSRF_TRUSTED_ORIGINS=http://thbpowarroom,https://thbpowarroom,https://thbpowarroom.deltaww.com`, `AD_*`.
 - Prepare (3.3): `pip install -r requirements.txt`, `manage.py check`, `migrate`, `collectstatic --noinput`.
 - Service (3.4): `deploy\install-service.ps1` (uvicorn `config.asgi:application` on 127.0.0.1:20100).
-- Static (3.5): `static\web.config` (with `<clear />`) is in the repo; in IIS add Virtual Directory `static` under `/rolling` → `D:\Backend\mfg-hub-be\static`.
+- Static (3.5): `static\web.config` (with `<clear />`) is in the repo; in IIS add Virtual Directory `static` under `/emd_portal` → `D:\Backend\mfg-hub-be\static`.
 - **No `media` Virtual Directory**: uploaded workbooks are only downloaded through the API, which checks role and area.
-- Frontend (5.x): rolling-tracker `npm run build` → `robocopy dist "D:\Frontend\Rolling Tracker" /MIR`; its `web.config` proxies `/rolling/api|admin` to 20100.
+- Frontend (5.x): emd-portal `npm run build` → `robocopy dist "D:\Frontend\EMD Portal" /MIR`; its `web.config` proxies `/emd_portal/api|admin` to 20100.
 - Updates (6): `deploy-backend.ps1 -App mfg-hub-be -Service THB-MFG-Hub-BE -Python D:\Backend\.django-env\Scripts\python.exe -Django`.
 
 ## Settings (environment variables)
@@ -52,7 +52,8 @@ Database: **PostgreSQL** when `DB_NAME` is set, otherwise SQLite (`db.sqlite3`).
 1. In PostgreSQL: `CREATE USER mfg_hub WITH PASSWORD '…' CREATEDB;` and `CREATE DATABASE mfg_hub_db OWNER mfg_hub ENCODING 'UTF8';` (CREATEDB lets `manage.py test` create its test database).
 2. Export the SQLite data first (still without `DB_NAME`):
    `python manage.py dumpdata --natural-foreign --natural-primary --exclude contenttypes --exclude auth.permission --exclude admin.logentry --exclude sessions --indent 1 -o backup/sqlite-data.json`
-3. Set `DB_NAME`, `DB_USER`, `DB_PASSWORD` in `.env`, then `python manage.py migrate` and `python manage.py loaddata backup/sqlite-data.json`.
+3. Set `DB_NAME`, `DB_USER`, `DB_PASSWORD` in `.env`, then load into the schema the export came from and migrate the rest:
+   `python manage.py migrate accounts 0003`, `python manage.py loaddata backup/sqlite-data.json`, `python manage.py migrate` (accounts 0004 renames the app `rolling` → `executive_mfg_dashboard` in the loaded rows; the export has no uploads).
 4. `python manage.py test`, then restart the backend. `media/` stays where it is (the database only stores file paths).
 5. Server: `deploy\install-service.ps1` sets `DependOnService` to the PostgreSQL service; add `pg_dump -U mfg_hub -F c -f D:\backup\mfg_hub_db.dump mfg_hub_db` to the backups.
 

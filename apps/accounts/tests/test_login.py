@@ -56,17 +56,17 @@ class LoginTests(TestCase):
 
     def test_me_and_logout(self):
         m = Member.objects.create_user("local1", "L001", "pw-123", is_local=True)
-        area = ProductionArea.objects.create(app="rolling", name="CNBU4")
-        AppRole.objects.create(member=m, app="rolling", role_level=RoleLevel.STAFF).areas.add(area)
+        area = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU4")
+        AppRole.objects.create(member=m, app="executive_mfg_dashboard", role_level=RoleLevel.STAFF).areas.add(area)
         token = self.login("local1", "pw-123").json()["token"]
 
         self.assertEqual(self.client.get("/api/accounts/me").status_code, 401)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
         roles = self.client.get("/api/accounts/me").json()["roles"]
-        self.assertEqual(roles, {"rolling": {"role": 2, "roleName": "Staff", "allAreas": False, "areas": ["CNBU4"]}})
-        ProductionArea.objects.create(app="rolling", name="CNBU5")
+        self.assertEqual(roles, {"executive_mfg_dashboard": {"role": 2, "roleName": "Staff", "allAreas": False, "areas": ["CNBU4"]}})
+        ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU5")
         m.app_roles.update(all_areas=True)
-        self.assertEqual(self.client.get("/api/accounts/me").json()["roles"]["rolling"]["areas"], ["CNBU4", "CNBU5"])
+        self.assertEqual(self.client.get("/api/accounts/me").json()["roles"]["executive_mfg_dashboard"]["areas"], ["CNBU4", "CNBU5"])
 
         self.assertEqual(self.client.post("/api/accounts/logout").status_code, 204)
         self.assertEqual(self.client.get("/api/accounts/me").status_code, 401)

@@ -1,5 +1,5 @@
-"""REST API matching rolling-tracker/src/entities/dataset/api/http.js.
-Reading needs any role in "rolling"; uploading, pinning and deleting need Staff or above.
+"""REST API of EMD Portal (emd-portal/src/entities/dataset/api/http.js), under /api/executive_mfg_dashboard/.
+Reading needs any role in the "executive_mfg_dashboard" app (EMD Portal); uploading, pinning and deleting need Staff or above.
 Every upload belongs to one production area; members only see uploads of their areas."""
 import json
 import re
@@ -18,7 +18,8 @@ from apps.core.permissions import HasAppRole, area_ids
 
 from .models import Upload
 
-APP = "rolling"
+# This module is the mfg_hub app of the same name (HUB_APPS): its roles and production areas.
+APP = "executive_mfg_dashboard"
 CanUse = HasAppRole(APP, read=RoleLevel.USER, write=RoleLevel.STAFF)
 
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")

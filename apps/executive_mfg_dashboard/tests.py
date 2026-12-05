@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import AppRole, Member, ProductionArea, RoleLevel
 
 MEDIA = tempfile.mkdtemp()
-URL = "/api/rolling/uploads"
+URL = "/api/executive_mfg_dashboard/uploads"
 
 
 @override_settings(MEDIA_ROOT=MEDIA)
@@ -21,14 +21,14 @@ class UploadApiTests(TestCase):
         shutil.rmtree(MEDIA, ignore_errors=True)
 
     def setUp(self):
-        self.a = ProductionArea.objects.create(app="rolling", name="CNBU4")
-        self.b = ProductionArea.objects.create(app="rolling", name="CNBU5")
+        self.a = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU4")
+        self.b = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU5")
         self.client = self.as_role(RoleLevel.STAFF, areas=[self.a])
 
     def as_role(self, level, username="staff1", areas=(), all_areas=False):
         member = Member.objects.create_user(username, username.upper())
         if level:
-            role = AppRole.objects.create(member=member, app="rolling", role_level=level, all_areas=all_areas)
+            role = AppRole.objects.create(member=member, app="executive_mfg_dashboard", role_level=level, all_areas=all_areas)
             role.areas.set(areas)
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=member).key}")
