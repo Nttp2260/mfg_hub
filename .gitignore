@@ -28,3 +28,6 @@ static/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local exports (contain user data)
+backup/

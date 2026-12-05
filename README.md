@@ -45,7 +45,16 @@ Admin locally: http://localhost:5173/rolling/admin/ (or http://127.0.0.1:8000/ad
 
 ## Settings (environment variables)
 `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1`/`0`), `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` (comma separated), `AD_SERVER`, `AD_DOMAIN`, `AD_BASE_DN`.
-Database is SQLite (`db.sqlite3`); uploaded files go to `media/` (served only through the API, never directly).
+`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` (default 127.0.0.1), `DB_PORT` (default 5432).
+Database: **PostgreSQL** when `DB_NAME` is set, otherwise SQLite (`db.sqlite3`). Uploaded files go to `media/` (served only through the API, never directly).
+
+## Moving to PostgreSQL
+1. In PostgreSQL: `CREATE USER mfg_hub WITH PASSWORD '…' CREATEDB;` and `CREATE DATABASE mfg_hub_db OWNER mfg_hub ENCODING 'UTF8';` (CREATEDB lets `manage.py test` create its test database).
+2. Export the SQLite data first (still without `DB_NAME`):
+   `python manage.py dumpdata --natural-foreign --natural-primary --exclude contenttypes --exclude auth.permission --exclude admin.logentry --exclude sessions --indent 1 -o backup/sqlite-data.json`
+3. Set `DB_NAME`, `DB_USER`, `DB_PASSWORD` in `.env`, then `python manage.py migrate` and `python manage.py loaddata backup/sqlite-data.json`.
+4. `python manage.py test`, then restart the backend. `media/` stays where it is (the database only stores file paths).
+5. Server: `deploy\install-service.ps1` sets `DependOnService` to the PostgreSQL service; add `pg_dump -U mfg_hub -F c -f D:\backup\mfg_hub_db.dump mfg_hub_db` to the backups.
 
 ## Adding an app
 ```bash
@@ -56,4 +65,3 @@ Set `name = "apps.<name>"` in its `apps.py`, add it to `INSTALLED_APPS` and `HUB
 
 ## Not done yet
 - **Token expiry**: tokens last until sign-out.
-- **Database**: SQLite. PMS uses PostgreSQL; switch before real data piles up if you want the same.

@@ -12,6 +12,7 @@ nssm set $svc AppParameters "-m uvicorn config.asgi:application --host 127.0.0.1
 nssm set $svc AppDirectory $app
 nssm set $svc DisplayName "THBPOWARROOM - MFG Hub BE (127.0.0.1:$port)"
 nssm set $svc Start SERVICE_AUTO_START
+nssm set $svc DependOnService postgresql-x64-16   # start after PostgreSQL; check the name with Get-Service *postgres*
 nssm set $svc AppStdout "$log\stdout.log"
 nssm set $svc AppStderr "$log\stderr.log"
 nssm set $svc AppRotateFiles 1
