@@ -46,7 +46,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'corsheaders',
     'rest_framework',
     'rest_framework.authtoken',
     # mfg_hub: shared
@@ -57,8 +56,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'config.middleware_prefix.ForwardedPrefixMiddleware',
     'django.middleware.security.SecurityMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -132,7 +131,9 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
+# Relative: Django prepends the prefix (/rolling/static/). IIS serves the files from a Virtual Directory.
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'static'  # python manage.py collectstatic; IIS Virtual Directory <app>/static
 
 
 # Email
@@ -151,11 +152,6 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
-# Frontends allowed to call the API with cookies (comma separated).
-CORS_ALLOWED_ORIGINS = os.environ.get(
-    'CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173'
-).split(',')
-CORS_ALLOW_CREDENTIALS = True
 
 # ---- Accounts and access -------------------------------------------------
 AUTH_USER_MODEL = 'accounts.Member'
@@ -175,3 +171,14 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'apps.core.exceptions.exception_handler',
     'DEFAULT_THROTTLE_RATES': {'login': '10/min'},
 }
+
+# ---- Behind IIS (THBPOWARROOM IIS Setup & Deployment Guide) ---------------
+# IIS proxies /<app>/api|admin to uvicorn and sends X-Forwarded-Host/Proto/Prefix. Frontends call the API on the
+# same origin (Vite proxy in dev), so no CORS. Prefix: option A (config/middleware_prefix.py), because several
+# frontends with different prefixes share this one backend.
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o]
+# Own cookie names: PMS (pms_sessionid) and other Django sites share the same host.
+SESSION_COOKIE_NAME = 'mfg_sessionid'
+CSRF_COOKIE_NAME = 'mfg_csrftoken'

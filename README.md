@@ -15,21 +15,37 @@ Django backend shared by small manufacturing apps. Each app lives in `apps/<name
 - **Production areas belong to one app** (`ProductionArea.app`); each app keeps its own list. An app's Administrators manage its areas, members and local accounts from the app itself (rolling: Settings page; API in `apps/accounts/members.py` and `app_settings.py`).
 - **rolling** is split by production area: every upload has an area, members only see uploads of their areas (others answer 404), and pins are per area and month.
 
-## Run
+## Run (development)
+Uses the shared environment `D:\Project\.django-env` (`pip install -r requirements.txt` there).
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+D:\Project\.django-env\Scripts\activate
 python manage.py migrate
 python manage.py createsuperuser   # for /admin/ (fields: username, emp_id, password)
-python manage.py runserver         # http://localhost:8000
-python manage.py test              # API tests
+python manage.py runserver 8000    # then the frontend: npm run dev -> http://localhost:5173/rolling/
+python manage.py test
 ```
-Copy `.env.example` to `.env` and fill in the AD values. In the frontend, `.env` holds `VITE_API_URL=http://localhost:8000/api`.
+Copy `.env.example` to `.env` and fill in the AD values. Frontends reach the API through their Vite dev proxy
+(`/rolling/api` → `127.0.0.1:8000/api`, with `X-Forwarded-Prefix`), exactly like IIS, so there is no CORS.
+Admin locally: http://localhost:5173/rolling/admin/ (or http://127.0.0.1:8000/admin/ directly).
+
+## Deploy (THBPOWARROOM IIS Setup & Deployment Guide)
+| App | Path | Backend | Internal port | NSSM service | Cookies |
+|---|---|---|---|---|---|
+| Rolling Tracker | `/rolling/` | mfg_hub (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
+
+- Folders: `D:\Backend\mfg-hub-be` (this repo), `D:\Backend\.django-env`, `D:\Frontend\Rolling Tracker` (frontend `dist/`).
+- Prefix: **option A** (`config/middleware_prefix.py`, from `X-Forwarded-Prefix`), not `FORCE_SCRIPT_NAME`, because several frontends with different prefixes share this backend.
+- `.env` on the server: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS=thbpowarroom.deltaww.com,thbpowarroom,localhost,127.0.0.1`, `CSRF_TRUSTED_ORIGINS=http://thbpowarroom,https://thbpowarroom,https://thbpowarroom.deltaww.com`, `AD_*`.
+- Prepare (3.3): `pip install -r requirements.txt`, `manage.py check`, `migrate`, `collectstatic --noinput`.
+- Service (3.4): `deploy\install-service.ps1` (uvicorn `config.asgi:application` on 127.0.0.1:20100).
+- Static (3.5): `static\web.config` (with `<clear />`) is in the repo; in IIS add Virtual Directory `static` under `/rolling` → `D:\Backend\mfg-hub-be\static`.
+- **No `media` Virtual Directory**: uploaded workbooks are only downloaded through the API, which checks role and area.
+- Frontend (5.x): rolling-tracker `npm run build` → `robocopy dist "D:\Frontend\Rolling Tracker" /MIR`; its `web.config` proxies `/rolling/api|admin` to 20100.
+- Updates (6): `deploy-backend.ps1 -App mfg-hub-be -Service THB-MFG-Hub-BE -Python D:\Backend\.django-env\Scripts\python.exe -Django`.
 
 ## Settings (environment variables)
-`DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1`/`0`), `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` (comma separated).
-Database is SQLite (`db.sqlite3`); uploaded files go to `media/`.
+`DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1`/`0`), `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` (comma separated), `AD_SERVER`, `AD_DOMAIN`, `AD_BASE_DN`.
+Database is SQLite (`db.sqlite3`); uploaded files go to `media/` (served only through the API, never directly).
 
 ## Adding an app
 ```bash
@@ -40,4 +56,4 @@ Set `name = "apps.<name>"` in its `apps.py`, add it to `INSTALLED_APPS` and `HUB
 
 ## Not done yet
 - **Token expiry**: tokens last until sign-out.
-- **Production**: SQLite and `runserver` are for development only.
+- **Database**: SQLite. PMS uses PostgreSQL; switch before real data piles up if you want the same.

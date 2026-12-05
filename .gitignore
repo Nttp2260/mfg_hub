@@ -1,6 +1,30 @@
-.venv/
+# Python
 __pycache__/
-*.pyc
-db.sqlite3
-media/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets / local settings (.env.example is the template)
 .env
+.env.*
+!.env.example
+
+# Local data
+db.sqlite3
+db.sqlite3-journal
+media/
+logs/
+*.log
+
+# collectstatic output (served by the IIS Virtual Directory); keep only its web.config
+static/*
+!static/web.config
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

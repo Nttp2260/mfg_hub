@@ -1,4 +1,4 @@
 django>=6.0,<7
-django-cors-headers>=4.6
 djangorestframework>=3.16
 ldap3>=2.9
+uvicorn>=0.30
