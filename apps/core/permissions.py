@@ -1,4 +1,4 @@
-"""Building blocks every mfg_hub app uses for access control.
+"""Building blocks every MFG-Hub-BE app uses for access control.
 
     from apps.core.permissions import HasAppRole
     from apps.accounts.models import RoleLevel

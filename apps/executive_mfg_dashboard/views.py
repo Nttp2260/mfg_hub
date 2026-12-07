@@ -1,4 +1,4 @@
-"""REST API of EMD Portal (emd-portal/src/entities/dataset/api/http.js), under /api/emd/ (mfg_hub app "executive_mfg_dashboard").
+"""REST API of EMD Portal (emd-portal/src/entities/dataset/api/http.js), under /api/emd/ (MFG-Hub-BE app "executive_mfg_dashboard").
 Reading needs any role in the "executive_mfg_dashboard" app (EMD Portal); uploading, pinning and deleting need Staff or above.
 Every upload belongs to one production area; members only see uploads of their areas."""
 import json
@@ -18,7 +18,7 @@ from apps.core.permissions import HasAppRole, area_ids
 
 from .models import Upload
 
-# This module is the mfg_hub app of the same name (HUB_APPS): its roles and production areas.
+# This module is the MFG-Hub-BE app of the same name (HUB_APPS): its roles and production areas.
 APP = "executive_mfg_dashboard"
 CanUse = HasAppRole(APP, read=RoleLevel.USER, write=RoleLevel.STAFF)
 

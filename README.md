@@ -1,4 +1,4 @@
-# mfg_hub
+# MFG-Hub-BE
 
 Django backend shared by small manufacturing apps. Each app lives in `apps/<name>/` and is served under `/api/<name>/`.
 
@@ -31,7 +31,7 @@ Admin locally: http://localhost:5173/emd_portal/admin/ (or http://127.0.0.1:8000
 ## Deploy (THBPOWARROOM IIS Setup & Deployment Guide)
 | App | Path | Backend | Internal port | NSSM service | Cookies |
 |---|---|---|---|---|---|
-| EMD Portal (Executive Manufacturing Dashboard) | `/emd_portal/` | mfg_hub (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
+| EMD Portal (Executive Manufacturing Dashboard) | `/emd_portal/` | MFG-Hub-BE (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
 
 - Folders: `D:\Backend\mfg-hub-be` (this repo), `D:\Backend\.django-env`, `D:\Frontend\EMD Portal` (frontend `dist/`).
 - Prefix: **option A** (`config/middleware_prefix.py`, from `X-Forwarded-Prefix`), not `FORCE_SCRIPT_NAME`, because several frontends with different prefixes share this backend.

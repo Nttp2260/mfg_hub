@@ -11,7 +11,7 @@ PREFIXED_SETTINGS = ("STATIC_URL", "MEDIA_URL")
 class ForwardedPrefixMiddleware:
     """Apply X-Forwarded-Prefix from IIS or the Vite dev proxy (e.g. /rolling), so redirects and links (admin,
     static) carry the sub-path the app is published under. Must be first in MIDDLEWARE.
-    Option A of the THBPOWARROOM guide (as PMS-PLUS-BE): mfg_hub serves several frontends, each with its own prefix."""
+    Option A of the THBPOWARROOM guide (as PMS-PLUS-BE): MFG-Hub-BE serves several frontends, each with its own prefix."""
 
     def __init__(self, get_response):
         self.get_response = get_response

@@ -1,4 +1,4 @@
-"""The EMD Portal frontend (formerly Rolling Tracker) uses the mfg_hub app "executive_mfg_dashboard" instead of "rolling".
+"""The EMD Portal frontend (formerly Rolling Tracker) uses the MFG-Hub-BE app "executive_mfg_dashboard" instead of "rolling".
 Moves existing roles and production areas to the new app name. (The data module itself was recreated as apps/executive_mfg_dashboard.)"""
 from django.db import migrations
 

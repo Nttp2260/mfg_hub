@@ -1,4 +1,4 @@
-# Install mfg_hub as an NSSM service (THBPOWARROOM IIS Setup & Deployment Guide, 3.4). Run in PowerShell as Administrator.
+# Install MFG-Hub-BE as an NSSM service (THBPOWARROOM IIS Setup & Deployment Guide, 3.4). Run in PowerShell as Administrator.
 # Before: pip install -r requirements.txt, manage.py check / migrate / collectstatic --noinput, and a production .env.
 $svc    = "THB-MFG-Hub-BE"
 $python = "D:\Backend\.django-env\Scripts\python.exe"
