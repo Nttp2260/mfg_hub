@@ -1,12 +1,40 @@
+from django import forms
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
 from .models import AppRole, Member, ProductionArea
 
 
+class SearchableSelect(forms.Select):
+    """A plain <select> turned into a type-to-search dropdown with the select2 the admin already ships."""
+
+    def __init__(self, attrs=None, choices=()):
+        super().__init__({"class": "searchable-select", "style": "min-width: 16em", **(attrs or {})}, choices)
+
+    class Media:
+        js = ("admin/js/vendor/jquery/jquery.min.js", "admin/js/vendor/select2/select2.full.min.js",
+              "admin/js/jquery.init.js", "accounts/searchable_select.js")
+        css = {"screen": ("admin/css/vendor/select2/select2.min.css",)}
+
+
+class AppRoleForm(forms.ModelForm):
+    app = forms.ChoiceField(choices=[], widget=SearchableSelect)
+
+    class Meta:
+        model = AppRole
+        fields = "__all__"
+        widgets = {"role_level": SearchableSelect}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["app"].choices = [("", "---------")] + [(a, a) for a in settings.HUB_APPS]
+
+
 class AppRoleInline(admin.TabularInline):
     """Pick only areas of the row's own app (other apps' areas are ignored by every access check)."""
     model = AppRole
+    form = AppRoleForm
     extra = 0
     filter_horizontal = ("areas",)
 
