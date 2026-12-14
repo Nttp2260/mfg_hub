@@ -84,6 +84,8 @@ class Shipment(models.Model):
 
     # False when the row was not in the latest uploaded file. Never deleted, so notes and history stay.
     is_active = models.BooleanField(default=True, db_index=True)
+    # Manual rows a user deleted. Kept (not removed) so polling clients learn about the delete and history stays.
+    deleted_at = models.DateTimeField(null=True, blank=True)
     last_seen_batch = models.ForeignKey(ImportBatch, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)  # polling: ?updated_since=

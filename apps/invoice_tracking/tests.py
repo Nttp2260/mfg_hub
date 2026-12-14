@@ -36,7 +36,7 @@ def xlsx(rows, snapshot=datetime(2026, 12, 8, 23, 59), header=HEADER, name="CNBU
     return SimpleUploadedFile(name, out.getvalue())
 
 
-class ImportTests(TestCase):
+class Base(TestCase):
     def setUp(self):
         self.n = 0
         self.staff = self.client_for(RoleLevel.STAFF)
@@ -62,6 +62,7 @@ class ImportTests(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(self.confirm(r.data["id"]).status_code, 200)
 
+class ImportTests(Base):
     def test_user_cannot_upload(self):
         self.assertEqual(self.upload(xlsx([row("801")]), self.client_for(RoleLevel.USER)).status_code, 403)
 
@@ -127,3 +128,67 @@ class ImportTests(TestCase):
         self.assertEqual(self.confirm(b).status_code, 200)
         self.assertEqual(self.confirm(a).status_code, 409)
         self.assertEqual(ImportBatch.objects.get(pk=a).state, "expired")
+
+
+class ShipmentApiTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.first_import()
+        self.support = self.client_for(RoleLevel.USER)
+        self.sap = Shipment.objects.get(delivery_order="802")
+        self.manual = Shipment.objects.get(source=Source.MANUAL)
+
+    def patch(self, client, row, **body):
+        return client.patch(f"{BASE}/shipments/{row.pk}", body, format="json")
+
+    def test_no_role_no_access(self):
+        self.assertEqual(self.client_for(None).get(f"{BASE}/shipments").status_code, 403)
+
+    def test_list_uses_frontend_keys(self):
+        r = self.support.get(f"{BASE}/shipments")
+        self.assertEqual(len(r.data["rows"]), 3)
+        row = next(x for x in r.data["rows"] if x["delivery"] == "801")
+        self.assertEqual((row["status"], row["pallet"], row["planGi"], row["source"]), ("Done", "E.13", "2026-12-09", "sap"))
+
+    def test_support_edits_note_on_sap_rows_only(self):
+        self.assertEqual(self.patch(self.support, self.sap, note="call customer").status_code, 200)
+        self.assertEqual(self.patch(self.support, self.sap, status="Done").status_code, 403)
+        self.assertEqual(self.patch(self.support, self.manual, note="x").status_code, 403)
+        self.assertEqual(self.support.delete(f"{BASE}/shipments/{self.manual.pk}").status_code, 403)
+        self.assertEqual(self.support.post(f"{BASE}/shipments", {"model": "X"}, format="json").status_code, 403)
+
+    def test_mfg_edits_and_history(self):
+        r = self.patch(self.staff, self.sap, status="Hold", pallet="E.1 = 5 EA")
+        self.assertEqual((r.status_code, r.data["status"]), (200, "Hold"))
+        self.assertEqual(self.patch(self.staff, self.sap, status="No Invoice").status_code, 400)
+        self.assertEqual(self.patch(self.staff, self.sap, model="hack").status_code, 403)  # SAP column
+        self.assertEqual(self.patch(self.staff, self.manual, model="TDPS-2", mrp="C07").status_code, 200)
+        h = self.staff.get(f"{BASE}/shipments/{self.sap.pk}/history").data
+        self.assertEqual({(x["field"], x["new"]) for x in h}, {("status", "Hold"), ("pallet_qty", "E.1 = 5 EA")})
+
+    def test_manual_rows_add_delete_and_polling(self):
+        now = self.staff.get(f"{BASE}/shipments").data["now"]
+        r = self.staff.post(f"{BASE}/shipments", {"mrp": "C03", "model": "TDPS-1", "pallet": "E.2"}, format="json")
+        self.assertEqual((r.status_code, r.data["invoice"], r.data["status"]), (201, "No Invoice", "No Invoice"))
+        self.assertEqual(self.staff.delete(f"{BASE}/shipments/{self.manual.pk}").status_code, 204)
+        self.assertEqual(self.staff.delete(f"{BASE}/shipments/{self.sap.pk}").status_code, 403)
+        changed = self.support.get(f"{BASE}/shipments", {"updated_since": now}).data
+        self.assertFalse(changed["full"])
+        self.assertEqual({(x["id"], x.get("deleted", False)) for x in changed["rows"]},
+                         {(r.data["id"], False), (self.manual.pk, True)})
+        self.assertEqual(len(self.support.get(f"{BASE}/shipments").data["rows"]), 3)  # deleted row hidden
+
+    def test_export(self):
+        from openpyxl import load_workbook
+        r = self.support.get(f"{BASE}/export")
+        self.assertEqual(r.status_code, 200)
+        wb = load_workbook(BytesIO(r.content))
+        rows = list(wb["CNBU4"].iter_rows(values_only=True))
+        self.assertEqual(rows[0][13], "DELIVERY ORDER")
+        self.assertEqual(len(rows), 4)  # header + 2 SAP + 1 manual
+        self.assertEqual(rows[-1][2], "No Invoice")
+        self.assertEqual([r[0] for r in wb["tMRP"].iter_rows(values_only=True)], ["MRP CONTROLLLER", "C03"])
+        # The export can be uploaded again without changes.
+        p = self.upload(SimpleUploadedFile("again.xlsx", r.content)).data["preview"]
+        self.assertEqual(p["counts"]["unchanged"], 2)
+        self.assertEqual(p["counts"]["conflicts"], 0)
