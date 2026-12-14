@@ -1,12 +1,3 @@
-"""Upload flow: preview (diff the file against the database) and apply (write it after the user confirms).
-
-- New Delivery Orders are created with every column from the file.
-- Known Delivery Orders get their SAP columns overwritten. Status, Pallet/QTY and Note stay as they are in the app;
-  where the file holds a different value the row is listed as a conflict, and the user may pick the file's value.
-- Active SAP rows missing from the file are marked inactive (never deleted).
-- First upload (empty database): Status, Pallet/QTY and Note come from the file, and "No Invoice" rows become
-  manual rows. Later uploads never touch manual rows.
-"""
 from datetime import date
 
 from django.db import transaction
@@ -38,13 +29,13 @@ def file_editable(row, has):
     return out
 
 
-def latest_applied():
-    return ImportBatch.objects.filter(state=ImportBatch.State.APPLIED).order_by("-applied_at").first()
+def latest_applied(area):
+    return ImportBatch.objects.filter(area=area, state=ImportBatch.State.APPLIED).order_by("-applied_at").first()
 
 
-def build_preview(parsed):
-    first_import = not Shipment.objects.exists()
-    existing = {s.delivery_order: s for s in Shipment.objects.filter(source=Source.SAP)}
+def build_preview(parsed, area):
+    first_import = not Shipment.objects.filter(area=area).exists()
+    existing = {s.delivery_order: s for s in Shipment.objects.filter(area=area, source=Source.SAP)}
     has = parsed["has"]
     new, changed, conflicts, unchanged = [], [], [], 0
     in_file = set()
@@ -72,7 +63,10 @@ def build_preview(parsed):
                for do, s in existing.items() if s.is_active and do not in in_file]
 
     warnings = []
-    last = latest_applied()
+    if parsed["sheet"].strip().upper() != area.name.strip().upper():
+        warnings.append(f'The sheet is named "{parsed["sheet"]}" but you are uploading to {area.name}. '
+                        "Check that this is the right file.")
+    last = latest_applied(area)
     snapshot = parsed["snapshot_at"]
     if last and last.snapshot_at and snapshot:
         aware = timezone.make_aware(snapshot) if timezone.is_naive(snapshot) else snapshot
@@ -88,6 +82,7 @@ def build_preview(parsed):
     return {
         "first_import": first_import,
         "based_on": last.pk if last else None,
+        "area": area.name,
         "sheet": parsed["sheet"],
         "counts": {"new": len(new), "changed": len(changed), "unchanged": unchanged, "conflicts": len(conflicts),
                    "missing": len(missing), "manual": len(parsed["manual_rows"]) if first_import else 0},
@@ -99,14 +94,14 @@ def build_preview(parsed):
     }
 
 
-def create_batch(parsed, file_name, user):
+def create_batch(parsed, file_name, user, area):
     snapshot = parsed["snapshot_at"]
     if snapshot and timezone.is_naive(snapshot):
         snapshot = timezone.make_aware(snapshot)
     return ImportBatch.objects.create(
-        file_name=file_name[:255], snapshot_at=snapshot, uploaded_by=user,
+        area=area, file_name=file_name[:255], snapshot_at=snapshot, uploaded_by=user,
         rows={"sap": parsed["sap_rows"], "manual": parsed["manual_rows"], "has": parsed["has"], "mrp": parsed["mrp_list"]},
-        diff=build_preview(parsed),
+        diff=build_preview(parsed, area),
     )
 
 
@@ -125,15 +120,17 @@ def apply_batch(batch_id, user, use_file):
     batch = ImportBatch.objects.select_for_update().get(pk=batch_id)
     if batch.state != ImportBatch.State.PENDING:
         raise StaleBatch(f"This upload is already {batch.state}.")
-    last = latest_applied()
-    if (last.pk if last else None) != batch.diff.get("based_on") or batch.diff.get("first_import") != (not Shipment.objects.exists()):
+    area = batch.area
+    rows = Shipment.objects.filter(area=area)
+    last = latest_applied(area)
+    if (last.pk if last else None) != batch.diff.get("based_on") or batch.diff.get("first_import") != (not rows.exists()):
         batch.state = ImportBatch.State.EXPIRED
         batch.save(update_fields=["state"])
         raise StaleBatch("Another file was applied after this preview was made. Upload the file again.")
 
     first_import = batch.diff["first_import"]
     has = batch.rows["has"]
-    existing = {s.delivery_order: s for s in Shipment.objects.select_for_update().filter(source=Source.SAP)}
+    existing = {s.delivery_order: s for s in rows.select_for_update().filter(source=Source.SAP)}
     in_file = set()
 
     for row in batch.rows["sap"]:
@@ -143,7 +140,7 @@ def apply_batch(batch_id, user, use_file):
         editable = file_editable(row, has)
         shipment = existing.get(do)
         if shipment is None:
-            Shipment.objects.create(source=Source.SAP, **sap_values, **editable, last_seen_batch=batch, updated_by=user)
+            Shipment.objects.create(area=area, source=Source.SAP, **sap_values, **editable, last_seen_batch=batch, updated_by=user)
             continue
 
         changes = {}
@@ -175,18 +172,18 @@ def apply_batch(batch_id, user, use_file):
 
     if first_import:
         for row in batch.rows["manual"]:
-            Shipment.objects.create(source=Source.MANUAL, mrp=row["mrp"], model=row["model"], invoice="No Invoice",
+            Shipment.objects.create(area=area, source=Source.MANUAL, mrp=row["mrp"], model=row["model"], invoice="No Invoice",
                                     status=Status.NO_INVOICE, pallet_qty=row["pallet_qty"], note=row["note"],
                                     updated_by=user)
 
     mrp_list = batch.rows.get("mrp") or sorted({r["mrp"] for r in batch.rows["sap"] if r["mrp"]})
-    Mrp.objects.exclude(code__in=mrp_list).delete()
+    Mrp.objects.filter(area=area).exclude(code__in=mrp_list).delete()
     for code in mrp_list:
-        Mrp.objects.get_or_create(code=code)
+        Mrp.objects.get_or_create(area=area, code=code)
 
     batch.state = ImportBatch.State.APPLIED
     batch.applied_at = timezone.now()
     batch.rows = {}  # the data now lives in Shipment
     batch.save(update_fields=["state", "applied_at", "rows"])
-    ImportBatch.objects.filter(state=ImportBatch.State.PENDING).exclude(pk=batch.pk).update(state=ImportBatch.State.EXPIRED, rows={})
+    ImportBatch.objects.filter(area=area, state=ImportBatch.State.PENDING).exclude(pk=batch.pk).update(state=ImportBatch.State.EXPIRED, rows={})
     return batch

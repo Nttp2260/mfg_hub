@@ -35,6 +35,7 @@ class ImportBatch(models.Model):
         APPLIED = "applied", "Applied"
         EXPIRED = "expired", "Expired"
 
+    area = models.ForeignKey("accounts.ProductionArea", on_delete=models.PROTECT, related_name="+")
     file_name = models.CharField(max_length=255)
     snapshot_at = models.DateTimeField(null=True, blank=True, help_text='The "Update" cell of the file.')
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -53,6 +54,8 @@ class ImportBatch(models.Model):
 
 
 class Shipment(models.Model):
+    # Each production area uploads its own SAP file; rows, uploads and MRP lists never mix between areas.
+    area = models.ForeignKey("accounts.ProductionArea", on_delete=models.PROTECT, related_name="+")
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.SAP, db_index=True)
 
     # SAP columns
@@ -95,9 +98,9 @@ class Shipment(models.Model):
         ordering = ["plan_gi", "mrp", "model", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["delivery_order"],
+                fields=["area", "delivery_order"],
                 condition=models.Q(delivery_order__isnull=False),
-                name="invoice_tracking_unique_delivery_order",
+                name="invoice_tracking_unique_delivery_order_per_area",
             ),
             models.CheckConstraint(
                 condition=models.Q(source="manual") | models.Q(delivery_order__isnull=False),
@@ -128,10 +131,12 @@ class ChangeLog(models.Model):
 class Mrp(models.Model):
     """MRP controllers offered in dropdowns (tMRP of the uploaded file)."""
 
-    code = models.CharField(max_length=20, unique=True)
+    area = models.ForeignKey("accounts.ProductionArea", on_delete=models.CASCADE, related_name="+")
+    code = models.CharField(max_length=20)
 
     class Meta:
         ordering = ["code"]
+        constraints = [models.UniqueConstraint(fields=["area", "code"], name="invoice_tracking_mrp_unique_per_area")]
 
     def __str__(self):
         return self.code

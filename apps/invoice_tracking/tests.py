@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from apps.accounts.models import AppRole, Member, RoleLevel
+from apps.accounts.models import AppRole, Member, ProductionArea, RoleLevel
 
 from .models import ChangeLog, ImportBatch, Mrp, Shipment, Source
 
@@ -39,13 +39,15 @@ def xlsx(rows, snapshot=datetime(2026, 12, 8, 23, 59), header=HEADER, name="CNBU
 class Base(TestCase):
     def setUp(self):
         self.n = 0
+        self.area = ProductionArea.objects.get_or_create(app="invoice_tracking", name="CNBU4")[0]
         self.staff = self.client_for(RoleLevel.STAFF)
 
-    def client_for(self, level):
+    def client_for(self, level, areas=None):
         self.n += 1
         m = Member.objects.create_user(f"user{self.n}", f"E{self.n}", name=f"User {self.n}")
         if level:
-            AppRole.objects.create(member=m, app="invoice_tracking", role_level=level)
+            role = AppRole.objects.create(member=m, app="invoice_tracking", role_level=level)
+            role.areas.set(areas if areas is not None else [self.area])
         c = APIClient()
         c.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=m)[0].key}")
         return c
@@ -192,3 +194,36 @@ class ShipmentApiTests(Base):
         p = self.upload(SimpleUploadedFile("again.xlsx", r.content)).data["preview"]
         self.assertEqual(p["counts"]["unchanged"], 2)
         self.assertEqual(p["counts"]["conflicts"], 0)
+
+
+class AreaTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.first_import()
+        self.other = ProductionArea.objects.create(app="invoice_tracking", name="CNBU5")
+        self.cnbu5 = self.client_for(RoleLevel.STAFF, [self.other])
+        self.both = self.client_for(RoleLevel.STAFF, [self.area, self.other])
+
+    def test_rows_stay_in_their_area(self):
+        self.assertEqual(len(self.cnbu5.get(f"{BASE}/shipments").data["rows"]), 0)
+        r = self.cnbu5.post(f"{BASE}/imports", {"file": xlsx([row("801")]), "area": "CNBU5"}, format="multipart")
+        p = r.data["preview"]
+        self.assertTrue(p["first_import"])  # CNBU4 rows do not count
+        self.assertEqual(p["counts"]["missing"], 0)
+        self.assertTrue(any("sheet" in w for w in p["warnings"]))  # sheet CNBU4 uploaded to CNBU5
+        self.cnbu5.post(f"{BASE}/imports/{r.data['id']}/confirm", {"useFile": []}, format="json")
+        self.assertEqual(Shipment.objects.filter(delivery_order="801").count(), 2)
+        self.assertEqual(Shipment.objects.get(delivery_order="802").area, self.area)  # CNBU4 left alone
+
+    def test_other_area_is_refused(self):
+        self.assertEqual(self.cnbu5.get(f"{BASE}/shipments?area=CNBU4").status_code, 403)
+        row_id = Shipment.objects.get(delivery_order="802").pk
+        self.assertEqual(self.cnbu5.patch(f"{BASE}/shipments/{row_id}", {"note": "x"}, format="json").status_code, 404)
+        self.assertEqual(self.cnbu5.get(f"{BASE}/shipments/{row_id}/history").status_code, 404)
+
+    def test_several_areas_must_pick_one(self):
+        self.assertEqual(self.both.get(f"{BASE}/shipments").status_code, 400)
+        self.assertEqual(len(self.both.get(f"{BASE}/shipments?area=CNBU4").data["rows"]), 3)
+        r = self.both.post(f"{BASE}/shipments", {"area": "CNBU5", "model": "M1"}, format="json")
+        self.assertEqual(Shipment.objects.get(pk=r.data["id"]).area, self.other)
+        self.assertEqual(self.both.get(f"{BASE}/mrps?area=CNBU5").data["mrps"], [])

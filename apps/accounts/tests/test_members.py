@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -89,8 +89,9 @@ class MemberManagementTests(TestCase):
         self.assertFalse(AppRole.objects.filter(member=m).exists())
 
 
+@override_settings(HUB_APP_MEMBERS={"invoice_tracking": {"manage_level": RoleLevel.SUPERVISOR, "areas": False}})
 class PerAppMemberManagementTests(TestCase):
-    """invoice_tracking (settings.HUB_APP_MEMBERS): Supervisors manage members and there are no production areas."""
+    """settings.HUB_APP_MEMBERS: an app where Supervisors manage members and there are no production areas."""
 
     BASE = "/api/accounts/apps/invoice_tracking"
 

@@ -42,7 +42,7 @@ Admin locally: http://localhost:5173/emd_portal/admin/ (or http://127.0.0.1:8000
 - Static (3.5): `static\web.config` (with `<clear />`) is in the repo; in IIS add Virtual Directory `static` under `/emd_portal` → `D:\Backend\mfg-hub-be\static`.
 - **No `media` Virtual Directory**: uploaded workbooks are only downloaded through the API, which checks role and area.
 - Frontend (5.x): emd-portal `npm run build` → `robocopy dist "D:\Frontend\EMD Portal" /MIR`; its `web.config` proxies `/emd_portal/api|admin` to 20100.
-- Invoice Tracking: Invoice-Tracking-FE `npm run build` → `robocopy dist "D:\Frontend\Invoice Tracking" /MIR`, an IIS application `/invoice_tracking` on that folder (its `web.config` proxies `api|admin` to 20100), Virtual Directory `static` under it like EMD Portal. Daily Task Scheduler job: `python manage.py prune_invoice_changelog` (change history is kept 180 days).
+- Invoice Tracking: Invoice-Tracking-FE `npm run build` → `robocopy dist "D:\Frontend\Invoice Tracking" /MIR`, an IIS application `/invoice_tracking` on that folder (its `web.config` proxies `api|admin` to 20100), Virtual Directory `static` under it like EMD Portal. Daily Task Scheduler job: `python manage.py prune_invoice_changelog` (change history is kept 180 days). Data is split by production area (`ProductionArea` with app `invoice_tracking`): migration 0003 moves existing data and roles to CNBU4; for a new area, add it in Django admin, then give people that area on the app's Members page. Each area uploads its own file.
 - Updates (6): `deploy-backend.ps1 -App mfg-hub-be -Service THB-MFG-Hub-BE -Python D:\Backend\.django-env\Scripts\python.exe -Django`.
 
 ## Settings (environment variables)
