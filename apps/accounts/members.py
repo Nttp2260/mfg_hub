@@ -25,7 +25,10 @@ from apps.core.permissions import area_ids, role_level
 
 from .models import AppRole, Member, ProductionArea, RoleLevel
 
-MANAGER_MAX_GRANT = RoleLevel.SUPERVISOR
+def app_members_config(app):
+    """settings.HUB_APP_MEMBERS[app]: who manages the app's members, and whether the app has production areas."""
+    config = getattr(settings, "HUB_APP_MEMBERS", {}).get(app, {})
+    return RoleLevel(config.get("manage_level", RoleLevel.MANAGER)), config.get("areas", True)
 
 
 class Actor:
@@ -34,18 +37,20 @@ class Actor:
             raise Http404
         self.user = request.user
         self.level = role_level(self.user, app)
-        if self.level < RoleLevel.MANAGER:
-            raise PermissionDenied("Only a Manager or an Administrator of this app can manage members.")
+        self.manage_level, self.uses_areas = app_members_config(app)
+        if self.level < self.manage_level:
+            raise PermissionDenied(f"Only a {self.manage_level.label} or above of this app can manage members.")
         self.is_admin = self.level >= RoleLevel.ADMINISTRATOR
         self.area_ids = area_ids(self.user, app)
-        self.max_grant = RoleLevel.ADMINISTRATOR if self.is_admin else MANAGER_MAX_GRANT
+        # Non-administrators grant roles below their own (a Manager up to Supervisor, a Supervisor up to Staff).
+        self.max_grant = RoleLevel.ADMINISTRATOR if self.is_admin else max(v for v in RoleLevel.values if v < self.level)
 
     def can_edit(self, member, role):
         if member.pk == self.user.pk:
             return False
         if self.is_admin:
             return not member.is_superuser
-        return role is None or role.role_level < RoleLevel.MANAGER
+        return role is None or role.role_level < self.level
 
 
 def member_json(actor, member, role):
@@ -66,7 +71,7 @@ def member_json(actor, member, role):
 def members(request, app):
     actor = Actor(request, app)
     roles = AppRole.objects.filter(app=app).select_related("member").prefetch_related("areas")
-    if not actor.is_admin:
+    if not actor.is_admin and actor.uses_areas:
         roles = roles.filter(Q(areas__in=actor.area_ids) | Q(member=actor.user)).distinct()
     areas = ProductionArea.objects.filter(id__in=actor.area_ids)
     return Response({
@@ -74,6 +79,7 @@ def members(request, app):
         "areas": [a.name for a in areas],
         "roles": [{"value": v, "label": l} for v, l in RoleLevel.choices if v <= actor.max_grant],
         "canSetAllAreas": actor.is_admin,
+        "usesAreas": actor.uses_areas,
     })
 
 
@@ -110,7 +116,7 @@ def member_detail(request, app, pk):
     if request.method == "DELETE":
         if role is None:
             return Response(status=status.HTTP_204_NO_CONTENT)
-        keep = set() if actor.is_admin else current - actor.area_ids
+        keep = set() if actor.is_admin or not actor.uses_areas else current - actor.area_ids
         if keep or (role.all_areas and not actor.is_admin):
             role.areas.set(keep)  # still has areas this Manager does not look after
         else:
@@ -126,6 +132,13 @@ def member_detail(request, app, pk):
         raise ValidationError({"detail": "Pick a role."})
     if level > actor.max_grant:
         raise PermissionDenied(f"You can grant roles up to {RoleLevel(actor.max_grant).label}.")
+    if not actor.uses_areas:
+        with transaction.atomic():
+            role = role or AppRole(member=member, app=app)
+            role.role_level = level
+            role.save()
+        role = AppRole.objects.prefetch_related("areas").get(pk=role.pk)
+        return Response(member_json(actor, member, role))
     all_areas = bool(data.get("allAreas"))
     if all_areas and not actor.is_admin:
         raise PermissionDenied("Only an Administrator can give access to all areas.")

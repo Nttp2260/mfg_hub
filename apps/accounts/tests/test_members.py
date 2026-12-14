@@ -87,3 +87,53 @@ class MemberManagementTests(TestCase):
         self.assertEqual(self.put(c, admin, role=1, areas=["CNBU4"]).status_code, 403)
         self.assertEqual(c.delete(f"{BASE}/members/{m.pk}").status_code, 204)
         self.assertFalse(AppRole.objects.filter(member=m).exists())
+
+
+class PerAppMemberManagementTests(TestCase):
+    """invoice_tracking (settings.HUB_APP_MEMBERS): Supervisors manage members and there are no production areas."""
+
+    BASE = "/api/accounts/apps/invoice_tracking"
+
+    def setUp(self):
+        self.n = 0
+
+    def member(self, app=None, level=None):
+        self.n += 1
+        m = Member.objects.create_user(f"p{self.n}", f"P{self.n}", name=f"P {self.n}")
+        if level:
+            AppRole.objects.create(member=m, app=app, role_level=level)
+        return m
+
+    def client_for(self, m):
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=m)[0].key}")
+        return c
+
+    def test_supervisor_manages_without_areas(self):
+        boss = self.client_for(self.member("invoice_tracking", RoleLevel.SUPERVISOR))
+        other = self.member("invoice_tracking", RoleLevel.USER)
+        new = self.member()
+        r = boss.get(f"{self.BASE}/members")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([x["value"] for x in r.data["roles"]], [RoleLevel.USER, RoleLevel.STAFF])
+        self.assertFalse(r.data["usesAreas"])
+        self.assertEqual(len(r.data["members"]), 2)  # everyone in the app, not filtered by area
+        self.assertEqual(boss.put(f"{self.BASE}/members/{new.pk}", {"role": RoleLevel.STAFF}, format="json").status_code, 200)
+        self.assertEqual(AppRole.objects.get(member=new, app="invoice_tracking").role_level, RoleLevel.STAFF)
+        self.assertEqual(boss.put(f"{self.BASE}/members/{other.pk}", {"role": RoleLevel.SUPERVISOR}, format="json").status_code, 403)
+        self.assertEqual(boss.delete(f"{self.BASE}/members/{other.pk}").status_code, 204)
+        self.assertFalse(AppRole.objects.filter(member=other, app="invoice_tracking").exists())
+
+    def test_supervisor_cannot_change_peers_and_staff_cannot_manage(self):
+        boss = self.client_for(self.member("invoice_tracking", RoleLevel.SUPERVISOR))
+        peer = self.member("invoice_tracking", RoleLevel.SUPERVISOR)
+        self.assertEqual(boss.put(f"{self.BASE}/members/{peer.pk}", {"role": RoleLevel.USER}, format="json").status_code, 403)
+        staff = self.client_for(self.member("invoice_tracking", RoleLevel.STAFF))
+        self.assertEqual(staff.get(f"{self.BASE}/members").status_code, 403)
+
+    def test_emd_still_needs_manager(self):
+        sup = self.client_for(self.member("executive_mfg_dashboard", RoleLevel.SUPERVISOR))
+        self.assertEqual(sup.get("/api/accounts/apps/executive_mfg_dashboard/members").status_code, 403)
+        # A Supervisor of invoice_tracking has no say in EMD.
+        both = self.member("invoice_tracking", RoleLevel.SUPERVISOR)
+        self.assertEqual(self.client_for(both).get("/api/accounts/apps/executive_mfg_dashboard/members").status_code, 403)
