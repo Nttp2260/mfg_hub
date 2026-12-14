@@ -265,8 +265,11 @@ class AutoJoinTests(Base):
         AppAccessBlock.objects.all().delete()
         self.assertIn("invoice_tracking", self.login("local9").data["member"]["roles"])
 
-    def test_other_apps_do_not_auto_join(self):
+    def test_only_the_app_signed_in_to_is_joined(self):
         Member.objects.create_user("local8", "L008", "pw-123", is_local=True)
+        r = APIClient().post("/api/accounts/login", {"username": "local8", "password": "pw-123"}, format="json")
+        self.assertEqual(r.data["member"]["roles"], {})  # no app named: nothing given
         r = APIClient().post("/api/accounts/login", {"username": "local8", "password": "pw-123", "app": "executive_mfg_dashboard"},
                              format="json")
-        self.assertEqual(r.data["member"]["roles"], {})
+        self.assertEqual(list(r.data["member"]["roles"]), ["executive_mfg_dashboard"])
+        self.assertEqual(r.data["member"]["roles"]["executive_mfg_dashboard"]["areas"], [])
