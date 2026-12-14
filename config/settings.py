@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'apps.accounts',
     'apps.core',
     'apps.executive_mfg_dashboard',
+    'apps.invoice_tracking',
 ]
 
 MIDDLEWARE = [
@@ -161,7 +162,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 AUTH_USER_MODEL = 'accounts.Member'
 
 # Apps a member can be given a role in (AppRole.app). Add new apps here.
-HUB_APPS = ['executive_mfg_dashboard']
+HUB_APPS = ['executive_mfg_dashboard', 'invoice_tracking']
 
 # Active Directory (same AD as PMS-PLUS-BE). Leave AD_SERVER empty to allow local accounts only.
 AD_SERVER = os.environ.get('AD_SERVER', '')
