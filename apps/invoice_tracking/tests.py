@@ -152,8 +152,9 @@ class ShipmentApiTests(Base):
         row = next(x for x in r.data["rows"] if x["delivery"] == "801")
         self.assertEqual((row["status"], row["pallet"], row["planGi"], row["source"]), ("Done", "E.13", "2026-12-09", "sap"))
 
-    def test_support_edits_note_on_sap_rows_only(self):
-        self.assertEqual(self.patch(self.support, self.sap, note="call customer").status_code, 200)
+    def test_support_only_views(self):
+        self.assertEqual(len(self.support.get(f"{BASE}/shipments").data["rows"]), 3)
+        self.assertEqual(self.patch(self.support, self.sap, note="call customer").status_code, 403)
         self.assertEqual(self.patch(self.support, self.sap, status="Done").status_code, 403)
         self.assertEqual(self.patch(self.support, self.manual, note="x").status_code, 403)
         self.assertEqual(self.support.delete(f"{BASE}/shipments/{self.manual.pk}").status_code, 403)
@@ -227,3 +228,45 @@ class AreaTests(Base):
         r = self.both.post(f"{BASE}/shipments", {"area": "CNBU5", "model": "M1"}, format="json")
         self.assertEqual(Shipment.objects.get(pk=r.data["id"]).area, self.other)
         self.assertEqual(self.both.get(f"{BASE}/mrps?area=CNBU5").data["mrps"], [])
+
+
+class AutoJoinTests(Base):
+    """settings.HUB_APP_MEMBERS["invoice_tracking"]["auto_join_role"]: signing in from the app gives User, no area."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()  # the login throttle counts across tests
+
+    def login(self, username):
+        return APIClient().post("/api/accounts/login", {"username": username, "password": "pw-123", "app": "invoice_tracking"},
+                                format="json")
+
+    def test_sign_in_adds_user_without_area_and_remove_sticks(self):
+        m = Member.objects.create_user("local9", "L009", "pw-123", is_local=True)
+        r = self.login("local9")
+        self.assertEqual(r.data["member"]["roles"]["invoice_tracking"]["role"], RoleLevel.USER)
+        self.assertEqual(r.data["member"]["roles"]["invoice_tracking"]["areas"], [])
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {r.data['token']}")
+        self.assertEqual(c.get(f"{BASE}/shipments").status_code, 400)  # no area yet: nothing to open
+
+        boss = Member.objects.create_user("boss", "B1", name="Boss")
+        AppRole.objects.create(member=boss, app="invoice_tracking", role_level=RoleLevel.SUPERVISOR).areas.set([self.area])
+        b = APIClient()
+        b.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=boss)[0].key}")
+        self.assertIn(m.pk, [x["id"] for x in b.get("/api/accounts/apps/invoice_tracking/members").data["members"]])
+        self.assertEqual(b.delete(f"/api/accounts/apps/invoice_tracking/members/{m.pk}").status_code, 204)
+        self.assertNotIn("invoice_tracking", self.login("local9").data["member"]["roles"])  # removed stays removed
+        b.put(f"/api/accounts/apps/invoice_tracking/members/{m.pk}", {"role": RoleLevel.USER, "areas": ["CNBU4"]}, format="json")
+        b.delete(f"/api/accounts/apps/invoice_tracking/members/{m.pk}")
+        AppRole.objects.filter(member=m).delete()
+        from apps.accounts.models import AppAccessBlock
+        AppAccessBlock.objects.all().delete()
+        self.assertIn("invoice_tracking", self.login("local9").data["member"]["roles"])
+
+    def test_other_apps_do_not_auto_join(self):
+        Member.objects.create_user("local8", "L008", "pw-123", is_local=True)
+        r = APIClient().post("/api/accounts/login", {"username": "local8", "password": "pw-123", "app": "executive_mfg_dashboard"},
+                             format="json")
+        self.assertEqual(r.data["member"]["roles"], {})

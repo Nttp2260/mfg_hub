@@ -38,11 +38,9 @@ def to_api(s):
 
 
 def editable_fields(level, shipment):
-    """Model fields this role level may change on this row (User = Support, Staff = MFG)."""
+    """Model fields this role level may change on this row. Staff = MFG; User (Support) only views."""
     if shipment.source == Source.MANUAL:
         return {"mrp", "model", "pallet_qty", "note"} if level >= RoleLevel.STAFF else set()
     if level >= RoleLevel.STAFF:
         return {"status", "pallet_qty", "note"}
-    if level >= RoleLevel.USER:
-        return {"note"}
     return set()

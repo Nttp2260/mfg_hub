@@ -3,7 +3,8 @@
     GET    /api/accounts/apps/<app>/members           -> { members, areas, roles, canSetAllAreas }
     GET    /api/accounts/apps/<app>/people?q=…         -> people who signed in at least once, to add
     PUT    /api/accounts/apps/<app>/members/<id>       { role, areas: [names], allAreas } -> member
-    DELETE /api/accounts/apps/<app>/members/<id>       -> 204 (removes access; a Manager only removes their own areas)
+    DELETE /api/accounts/apps/<app>/members/<id>       -> 204 (removes access; a Manager only removes their own areas;
+                                                         removed people are not added back on sign-in)
 
 Rules (the actor's role in that app):
   - Manager or above is needed to see or change anything here.
@@ -23,12 +24,23 @@ from rest_framework.response import Response
 
 from apps.core.permissions import area_ids, role_level
 
-from .models import AppRole, Member, ProductionArea, RoleLevel
+from .models import AppAccessBlock, AppRole, Member, ProductionArea, RoleLevel
 
 def app_members_config(app):
     """settings.HUB_APP_MEMBERS[app]: who manages the app's members, and whether the app has production areas."""
     config = getattr(settings, "HUB_APP_MEMBERS", {}).get(app, {})
     return RoleLevel(config.get("manage_level", RoleLevel.MANAGER)), config.get("areas", True)
+
+
+def auto_join(member, app):
+    """Sign-in from an app with HUB_APP_MEMBERS[app]["auto_join_role"]: give a member with no role that role
+    (no production areas, so they see nothing until a manager adds an area). Removed members are not added back."""
+    if app not in settings.HUB_APPS or member.is_superuser:
+        return
+    level = getattr(settings, "HUB_APP_MEMBERS", {}).get(app, {}).get("auto_join_role")
+    if not level or AppAccessBlock.objects.filter(member=member, app=app).exists():
+        return
+    AppRole.objects.get_or_create(member=member, app=app, defaults={"role_level": level})
 
 
 class Actor:
@@ -72,7 +84,9 @@ def members(request, app):
     actor = Actor(request, app)
     roles = AppRole.objects.filter(app=app).select_related("member").prefetch_related("areas")
     if not actor.is_admin and actor.uses_areas:
-        roles = roles.filter(Q(areas__in=actor.area_ids) | Q(member=actor.user)).distinct()
+        # Also people with no area yet (e.g. added on sign-in), so a manager can give them one.
+        roles = roles.filter(Q(areas__in=actor.area_ids) | Q(member=actor.user)
+                             | Q(areas__isnull=True, all_areas=False)).distinct()
     areas = ProductionArea.objects.filter(id__in=actor.area_ids)
     return Response({
         "members": sorted((member_json(actor, r.member, r) for r in roles), key=lambda m: (m["name"] or m["username"]).lower()),
@@ -121,6 +135,7 @@ def member_detail(request, app, pk):
             role.areas.set(keep)  # still has areas this Manager does not look after
         else:
             role.delete()
+            AppAccessBlock.objects.get_or_create(member=member, app=app, defaults={"blocked_by": actor.user})
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     data = request.data
@@ -134,6 +149,7 @@ def member_detail(request, app, pk):
         raise PermissionDenied(f"You can grant roles up to {RoleLevel(actor.max_grant).label}.")
     if not actor.uses_areas:
         with transaction.atomic():
+            AppAccessBlock.objects.filter(member=member, app=app).delete()
             role = role or AppRole(member=member, app=app)
             role.role_level = level
             role.save()
@@ -154,6 +170,7 @@ def member_detail(request, app, pk):
         raise ValidationError({"detail": "Pick at least one production area."})
 
     with transaction.atomic():
+        AppAccessBlock.objects.filter(member=member, app=app).delete()
         role = role or AppRole(member=member, app=app)
         role.role_level = level
         role.all_areas = all_areas if actor.is_admin else role.all_areas
