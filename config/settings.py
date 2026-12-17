@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'apps.core',
     'apps.executive_mfg_dashboard',
     'apps.invoice_tracking',
+    'apps.jit',
 ]
 
 MIDDLEWARE = [
@@ -162,10 +163,11 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 AUTH_USER_MODEL = 'accounts.Member'
 
 # Apps a member can be given a role in (AppRole.app). Add new apps here.
-HUB_APPS = ['executive_mfg_dashboard', 'invoice_tracking']
+HUB_APPS = ['executive_mfg_dashboard', 'invoice_tracking', 'jit']
 HUB_APP_MEMBERS = {
     'executive_mfg_dashboard': {'manage_level': 3, 'areas': True, 'auto_join_role': 1},
     'invoice_tracking': {'manage_level': 3, 'areas': True, 'auto_join_role': 1},
+    'jit': {'manage_level': 3, 'areas': True, 'auto_join_role': 1},
 }
 
 # Active Directory (same AD as PMS-PLUS-BE). Leave AD_SERVER empty to allow local accounts only.
