@@ -149,6 +149,12 @@ class SettingsTests(ApiCase):
         self.assertFails(self.settings(shifts=[{**period, "end": "25:00"}]), "24-hour")
         self.assertEqual(len(self.manager.get(f"{BASE}/settings").data["shifts"]), 14)
 
+    def test_area_description_for_every_role(self):
+        self.area.description = "CNBU BBU & POWER SHELF"
+        self.area.save()
+        user = self.client_for(RoleLevel.USER)
+        self.assertEqual(user.get(f"{BASE}/settings").data["area_description"], "CNBU BBU & POWER SHELF")
+
     def test_models_and_parts(self):
         created = self.manager.post(f"{BASE}/models", {"name": "M2"}, format="json")
         self.assertIsNone(created.data["units_per_hour"])

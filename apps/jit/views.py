@@ -135,7 +135,7 @@ def records_of_period(request, area, model):
 @api_view(["GET", "PUT"])
 @permission_classes([CanManage])
 def area_settings(request):
-    """The settings and shift table of an area, plus the server's clock so every screen shows the same time."""
+    """The settings and shift table of an area, its description, and the server's clock so every screen shows the same time."""
     area = get_area(request)
     if request.method == "PUT":
         save_settings(request, area)
@@ -148,6 +148,7 @@ def area_settings(request):
         "shifts": ShiftPeriodSerializer(ShiftPeriod.objects.filter(area=area), many=True).data,
         "now": now.strftime("%H:%M"), "shift": schedule.shift_of(now.strftime("%H:%M")),
         "production_day": today, "yesterday": today - timedelta(days=1),
+        "area_description": area.description,
     })
 
 
