@@ -3,7 +3,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import AppRole, Member, ProductionArea
+from .models import AppAccessBlock, AppRole, Member, ProductionArea
 
 
 class SearchableSelect(forms.Select):
@@ -70,3 +70,10 @@ class ProductionAreaAdmin(admin.ModelAdmin):
     list_display = ("name", "app", "description")
     list_filter = ("app",)
     search_fields = ("name",)
+
+
+@admin.register(AppAccessBlock)
+class AppAccessBlockAdmin(admin.ModelAdmin):
+    """People removed from an app that adds everyone on sign-in. Delete a row to let them in again."""
+    list_display = ("member", "app", "blocked_by", "at")
+    list_filter = ("app",)

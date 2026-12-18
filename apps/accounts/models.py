@@ -92,3 +92,19 @@ class AppRole(models.Model):
 
     def __str__(self):
         return f"{self.member.username} · {self.app} · {self.get_role_level_display()}"
+
+
+class AppAccessBlock(models.Model):
+    """Someone a manager removed from an app that adds people on sign-in (HUB_APP_MEMBERS auto_join_role).
+    While this row exists, signing in does not give them access again; adding them on the Members page clears it."""
+
+    member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="app_blocks")
+    app = models.CharField(max_length=50, validators=[validate_app])
+    blocked_by = models.ForeignKey(Member, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["member", "app"], name="one_block_per_app")]
+
+    def __str__(self):
+        return f"{self.member.username} · {self.app} (removed)"

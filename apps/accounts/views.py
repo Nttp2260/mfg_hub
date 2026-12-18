@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import ad
+from .members import auto_join
 from .models import Member
 from .serializers import MemberSerializer
 
@@ -63,6 +64,9 @@ def login(request):
 
     if not member.is_active:
         return fail("This account is disabled.", status.HTTP_403_FORBIDDEN)
+    app = str(request.data.get("app", "")).strip()
+    if app:
+        auto_join(member, app)  # apps that add everyone who signs in (settings.HUB_APP_MEMBERS)
     token, _ = Token.objects.get_or_create(user=member)
     update_last_login(None, member)
     return Response({"token": token.key, "member": MemberSerializer(member).data})
