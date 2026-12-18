@@ -29,7 +29,7 @@ class MemberManagementTests(TestCase):
         return c.put(f"{BASE}/members/{m.pk}", body, format="json")
 
     def test_staff_cannot_manage(self):
-        c = self.client_for(self.member(RoleLevel.SUPERVISOR, [self.a]))
+        c = self.client_for(self.member(RoleLevel.STAFF, [self.a]))  # EMD: Supervisor and up manage members
         self.assertEqual(c.get(f"{BASE}/members").status_code, 403)
         self.assertEqual(self.client_for(self.member()).get(f"{BASE}/members").status_code, 403)
 
@@ -138,3 +138,24 @@ class PerAppMemberManagementTests(TestCase):
         # A Supervisor of invoice_tracking has no say in EMD.
         both = self.member("invoice_tracking", RoleLevel.SUPERVISOR)
         self.assertEqual(self.client_for(both).get("/api/accounts/apps/executive_mfg_dashboard/members").status_code, 403)
+
+
+class EmdSupervisorTests(TestCase):
+    """Real settings: EMD Supervisors manage members of their own areas."""
+
+    def test_supervisor_adds_people_to_own_area(self):
+        area = ProductionArea.objects.create(app="executive_mfg_dashboard", name="CNBU4")
+        boss = Member.objects.create_user("sup1", "S1", name="Sup")
+        AppRole.objects.create(member=boss, app="executive_mfg_dashboard", role_level=RoleLevel.SUPERVISOR).areas.set([area])
+        new = Member.objects.create_user("new1", "N1", name="New")
+        AppRole.objects.create(member=new, app="executive_mfg_dashboard", role_level=RoleLevel.USER)  # joined on sign-in
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=boss)[0].key}")
+        r = c.get("/api/accounts/apps/executive_mfg_dashboard/members")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(new.pk, [m["id"] for m in r.data["members"]])  # no area yet, still listed
+        self.assertEqual([x["value"] for x in r.data["roles"]], [RoleLevel.USER, RoleLevel.STAFF])
+        r = c.put(f"/api/accounts/apps/executive_mfg_dashboard/members/{new.pk}", {"role": RoleLevel.STAFF, "areas": ["CNBU4"]}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(c.put(f"/api/accounts/apps/executive_mfg_dashboard/members/{new.pk}",
+                               {"role": RoleLevel.SUPERVISOR, "areas": ["CNBU4"]}, format="json").status_code, 403)

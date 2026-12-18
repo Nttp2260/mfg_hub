@@ -164,7 +164,7 @@ AUTH_USER_MODEL = 'accounts.Member'
 # Apps a member can be given a role in (AppRole.app). Add new apps here.
 HUB_APPS = ['executive_mfg_dashboard', 'invoice_tracking']
 HUB_APP_MEMBERS = {
-    # Supervisors manage; data is split by production area; anyone who signs in gets User (view only, no area yet).
+    'executive_mfg_dashboard': {'manage_level': 3, 'areas': True, 'auto_join_role': 1},
     'invoice_tracking': {'manage_level': 3, 'areas': True, 'auto_join_role': 1},
 }
 
