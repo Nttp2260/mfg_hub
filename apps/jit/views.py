@@ -8,7 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -178,15 +178,45 @@ def save_settings(request, area):
 
 # ---- Models and parts ----------------------------------------------------------
 
-def delete_with_photos(obj, parts_to_delete):
-    """Delete a model or part that has no records yet, then its photo files."""
+# Deleted in this order: a receipt may point to a plan line.
+RECORD_TYPES = (("receipts", Receipt), ("issues", Issue), ("plan_lines", PlanLine), ("adjustments", StockAdjustment))
+
+
+def records_of(parts_to_delete):
+    """What deleting these parts would also delete: per part and in total, by record type."""
+    ids = [part.pk for part in parts_to_delete]
+    counts = {part.pk: {name: 0 for name, _ in RECORD_TYPES} for part in parts_to_delete}
+    for name, record_type in RECORD_TYPES:
+        for row in record_type.objects.filter(part_id__in=ids).values("part_id").annotate(n=Count("id")):
+            counts[row["part_id"]][name] = row["n"]
+    rows = [{"id": part.pk, "pn": part.pn, "description": part.description, **counts[part.pk]} for part in parts_to_delete]
+    total = {name: sum(row[name] for row in rows) for name, _ in RECORD_TYPES}
+    return {"parts": rows, "total": total}
+
+
+def delete_with_photos(request, obj, parts_to_delete):
+    """Delete a model or part, then its photo files.
+
+    With ?with_records=1 its receipts, issues, plan lines and adjustments go first: the whole stock history
+    of those parts. Without it, a part that has records is refused.
+    """
     photos = [part.image for part in parts_to_delete if part.image]
-    try:
-        obj.delete()
-    except ProtectedError:
-        fail("Cannot delete: it already has plan lines, receipts, issues or adjustments.")
+    deleted = None
+    with transaction.atomic():
+        if request.query_params.get("with_records") == "1":
+            ids = [part.pk for part in lock_parts([part.pk for part in parts_to_delete])]
+            deleted = records_of(parts_to_delete)["total"]
+            for _, record_type in RECORD_TYPES:
+                record_type.objects.filter(part_id__in=ids).delete()
+        try:
+            obj.delete()
+        except ProtectedError:
+            fail("Cannot delete: it already has plan lines, receipts, issues or adjustments.")
     for photo in photos:
         photo.storage.delete(photo.name)
+    if not deleted or not any(deleted.values()):
+        return ""
+    return "with " + ", ".join(f"{n} {name.replace('_', ' ')}" for name, n in deleted.items() if n)
 
 
 @api_view(["GET", "POST"])
@@ -209,8 +239,8 @@ def models(request):
 def model_detail(request, pk):
     model = get_object_or_404(ProductModel.objects.select_related("area"), pk=pk, area__in=get_areas(request))
     if request.method == "DELETE":
-        delete_with_photos(model, list(model.parts.all()))
-        log_change(model.area, request.user, "Deleted model", model_name=model.name)
+        detail = delete_with_photos(request, model, list(model.parts.all()))
+        log_change(model.area, request.user, "Deleted model", model_name=model.name, detail=detail)
         return Response(status=status.HTTP_204_NO_CONTENT)
     serializer = ProductModelSerializer(model, data=request.data, partial=True)
     name = validated(serializer).get("name", model.name)
@@ -220,6 +250,13 @@ def model_detail(request, pk):
     log_change(model.area, request.user, "Edited model", model_name=name,
                detail=f"units per hour {model.units_per_hour or 'not set'}")
     return Response(serializer.data)
+
+
+@api_view(["GET"])
+@permission_classes([CanManage])
+def model_delete_preview(request, pk):
+    model = get_object_or_404(ProductModel, pk=pk, area__in=get_areas(request))
+    return Response(records_of(list(model.parts.all())))
 
 
 @api_view(["GET", "POST"])
@@ -247,8 +284,8 @@ def part_detail(request, pk):
     part = get_part(request, pk)
     model = part.product_model
     if request.method == "DELETE":
-        delete_with_photos(part, [part])
-        log_change(model.area, request.user, "Deleted part", part=part)
+        detail = delete_with_photos(request, part, [part])
+        log_change(model.area, request.user, "Deleted part", part=part, detail=detail)
         return Response(status=status.HTTP_204_NO_CONTENT)
     serializer = PartSerializer(part, data=request.data, partial=True)
     pn = validated(serializer).get("pn", part.pn)
@@ -275,6 +312,12 @@ def photo_extension(upload):
     if image_format not in IMAGE_EXTENSIONS:
         fail("Use a JPEG, PNG or WebP photo.")
     return IMAGE_EXTENSIONS[image_format]
+
+
+@api_view(["GET"])
+@permission_classes([CanManage])
+def part_delete_preview(request, pk):
+    return Response(records_of([get_part(request, pk)]))
 
 
 @api_view(["GET", "POST", "DELETE"])

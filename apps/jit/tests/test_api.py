@@ -170,6 +170,26 @@ class SettingsTests(ApiCase):
         self.assertFails(self.manager.delete(f"{BASE}/parts/{self.pallet.pk}"), "Cannot delete")
         self.assertFails(self.manager.delete(f"{BASE}/models/{self.model.pk}"), "Cannot delete")
 
+    def test_delete_preview_then_delete_with_records(self):
+        self.supervisor.post(f"{BASE}/plan", {"model": self.model.pk, "date": "2026-12-16",
+                                              "items": [{"part": self.pallet.pk, "qty": 10}]}, format="json")
+        self.receive(self.pallet, 4)
+        self.receive(self.unit, 2)
+        preview = self.manager.get(f"{BASE}/parts/{self.pallet.pk}/delete-preview").data
+        self.assertEqual(preview["total"], {"receipts": 1, "issues": 0, "plan_lines": 1, "adjustments": 0})
+        model_preview = self.manager.get(f"{BASE}/models/{self.model.pk}/delete-preview").data
+        self.assertEqual(model_preview["total"]["receipts"], 2)
+        self.assertEqual(len(model_preview["parts"]), 2)
+
+        self.assertEqual(self.manager.delete(f"{BASE}/parts/{self.pallet.pk}?with_records=1").status_code, 204)
+        self.assertFalse(Part.objects.filter(pk=self.pallet.pk).exists())
+        self.assertFalse(PlanLine.objects.exists())
+        self.assertEqual(Receipt.objects.count(), 1)  # the other part keeps its receipt
+        self.assertEqual(AuditLog.objects.filter(kind="Deleted part").get().detail, "with 1 receipts, 1 plan lines")
+
+        self.assertEqual(self.manager.delete(f"{BASE}/models/{self.model.pk}?with_records=1").status_code, 204)
+        self.assertFalse(Receipt.objects.exists())
+
 
 class PhotoTests(ApiCase):
     def setUp(self):
