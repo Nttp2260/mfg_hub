@@ -6,6 +6,7 @@ Django backend shared by small manufacturing apps. Each app lives in `apps/<name
 |---|---|---|
 | `accounts` (shared) | sign-in for every app | `/api/accounts/` |
 | `executive_mfg_dashboard` | `D:\Project\emd-portal` (EMD Portal) | `/api/emd/` |
+| `jit` | `D:\Project\MFG-Hub\MFG-FE\JIT-FE` (JIT Inventory) | `/api/jit/` |
 
 ## Sign-in and access
 - `POST /api/accounts/login` `{username, password}` → `{token, member}`; then send `Authorization: Token <token>`. `GET /api/accounts/me`, `POST /api/accounts/logout`.
@@ -33,6 +34,7 @@ Admin locally: http://localhost:5173/emd_portal/admin/ (or http://127.0.0.1:8000
 |---|---|---|---|---|---|
 | EMD Portal (Executive Manufacturing Dashboard) | `/emd_portal/` | MFG-Hub-BE (Django) | `20100` | `THB-MFG-Hub-BE` | `mfg_sessionid`, `mfg_csrftoken` |
 | Invoice Tracking (CNBU4 shipment status) | `/invoice_tracking/` | MFG-Hub-BE (same service) | `20100` | `THB-MFG-Hub-BE` | (token only) |
+| JIT Inventory | `/jit/` | MFG-Hub-BE (same service) | `20100` | `THB-MFG-Hub-BE` | (token only) |
 
 - Folders: `D:\Backend\mfg-hub-be` (this repo), `D:\Backend\.django-env`, `D:\Frontend\EMD Portal` (frontend `dist/`).
 - Prefix: **option A** (`config/middleware_prefix.py`, from `X-Forwarded-Prefix`), not `FORCE_SCRIPT_NAME`, because several frontends with different prefixes share this backend.
@@ -43,6 +45,7 @@ Admin locally: http://localhost:5173/emd_portal/admin/ (or http://127.0.0.1:8000
 - **No `media` Virtual Directory**: uploaded workbooks are only downloaded through the API, which checks role and area.
 - Frontend (5.x): emd-portal `npm run build` → `robocopy dist "D:\Frontend\EMD Portal" /MIR`; its `web.config` proxies `/emd_portal/api|admin` to 20100.
 - Invoice Tracking: Invoice-Tracking-FE `npm run build` → `robocopy dist "D:\Frontend\Invoice Tracking" /MIR`, an IIS application `/invoice_tracking` on that folder (its `web.config` proxies `api|admin` to 20100), Virtual Directory `static` under it like EMD Portal. Daily Task Scheduler job: `python manage.py prune_invoice_changelog` (change history is kept 180 days). Data is split by production area (`ProductionArea` with app `invoice_tracking`): migration 0003 moves existing data and roles to CNBU4; for a new area, add it in Django admin, then give people that area on the app's Members page. Each area uploads its own file.
+- JIT Inventory: JIT-FE `npm run build` → `robocopy dist "D:\Frontend\JIT" /MIR`, an IIS application `/jit` on that folder, Virtual Directory `static` under it like EMD Portal. First time: `python manage.py seed_jit --area BP10_CNBU4` adds the area, shift table and material lists; then set the units per hour of each model in the app's Settings. Part photos are in `media/jit/` and are only served through the API; include `media/` in the backups.
 - Updates (6): `deploy-backend.ps1 -App mfg-hub-be -Service THB-MFG-Hub-BE -Python D:\Backend\.django-env\Scripts\python.exe -Django`.
 
 ## Settings (environment variables)
