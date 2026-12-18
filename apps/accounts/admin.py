@@ -15,7 +15,7 @@ class SearchableSelect(forms.Select):
     class Media:
         js = ("admin/js/vendor/jquery/jquery.min.js", "admin/js/vendor/select2/select2.full.min.js",
               "admin/js/jquery.init.js", "accounts/searchable_select.js")
-        css = {"screen": ("admin/css/vendor/select2/select2.min.css",)}
+        css = {"screen": ("admin/css/vendor/select2/select2.min.css", "accounts/searchable_select.css")}
 
 
 class AppRoleForm(forms.ModelForm):
