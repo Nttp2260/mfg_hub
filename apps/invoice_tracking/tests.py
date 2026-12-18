@@ -152,11 +152,13 @@ class ShipmentApiTests(Base):
         row = next(x for x in r.data["rows"] if x["delivery"] == "801")
         self.assertEqual((row["status"], row["pallet"], row["planGi"], row["source"]), ("Done", "E.13", "2026-12-09", "sap"))
 
-    def test_support_only_views(self):
+    def test_support_views_and_edits_note_only(self):
         self.assertEqual(len(self.support.get(f"{BASE}/shipments").data["rows"]), 3)
-        self.assertEqual(self.patch(self.support, self.sap, note="call customer").status_code, 403)
+        self.assertEqual(self.patch(self.support, self.sap, note="call customer").status_code, 200)
+        self.assertEqual(self.patch(self.support, self.manual, note="x").status_code, 200)
         self.assertEqual(self.patch(self.support, self.sap, status="Done").status_code, 403)
-        self.assertEqual(self.patch(self.support, self.manual, note="x").status_code, 403)
+        self.assertEqual(self.patch(self.support, self.sap, pallet="E.1").status_code, 403)
+        self.assertEqual(self.patch(self.support, self.manual, model="X").status_code, 403)
         self.assertEqual(self.support.delete(f"{BASE}/shipments/{self.manual.pk}").status_code, 403)
         self.assertEqual(self.support.post(f"{BASE}/shipments", {"model": "X"}, format="json").status_code, 403)
 
